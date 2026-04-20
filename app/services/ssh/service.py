@@ -51,12 +51,12 @@ class SSHService:
             "rpm -qa", # RHEL/CentOS
             "systemctl list-units --type=service --state=running",
             "ls -ld /etc/ssh/sshd_config",
-            "grep -E 'PermitRootLogin|PasswordAuthentication|ChallengeResponseAuthentication|UsePAM' /etc/ssh/sshd_config",
+            "sudo grep -E 'PermitRootLogin|PasswordAuthentication|ChallengeResponseAuthentication|UsePAM' /etc/ssh/sshd_config",
             "ls -ld /etc/shadow",
-            "ufw status",
-            "iptables -L -n",
-            "tail -n 20 /var/log/auth.log",
-            "journalctl -n 20 -u sshd",
+            "sudo ufw status",
+            "sudo iptables -L -n",
+            "sudo tail -n 20 /var/log/auth.log",
+            "sudo journalctl -n 20 -u sshd",
             "cat /etc/os-release"
         ]
 
@@ -115,10 +115,29 @@ class SSHService:
 
     def _execute_command(self, client: paramiko.SSHClient, command: str):
         """Exécute une commande sur l'hôte distant et retourne stdout/stderr."""
-        stdin, stdout, stderr = client.exec_command(command)
+        # N'utiliser le PTY que si sudo est présent (nécessaire pour NOPASSWD dans certains cas)
+        # et forcer le mode non-interactif pour éviter les "pagers" (less/more) qui bloquent.
+        use_pty = "sudo" in command
+        
+        # On préfixe la commande pour désactiver les pagers système (systemd, etc.)
+        full_command = f"export PAGER=cat; export SYSTEMD_PAGER=; {command}"
+        
+        stdin, stdout, stderr = client.exec_command(full_command, get_pty=use_pty)
+        
+        # Fermer stdin immédiatement car nous n'envoyons pas d'input interactif
+        stdin.close()
+
+        # Lecture des flux
+        output = ""
+        error = ""
+        
+        output = stdout.read().decode(errors='ignore').replace('\r', '').strip()
+        # Si PTY est actif, stderr est redirigé dans stdout par Paramiko
+        if not use_pty:
+            error = stderr.read().decode(errors='ignore').strip()
+            
         exit_status = stdout.channel.recv_exit_status()
-        output = stdout.read().decode().strip()
-        error = stderr.read().decode().strip()
+
         return output, error, exit_status
 
     def _is_command_whitelisted(self, command: str) -> bool:
@@ -150,13 +169,10 @@ class SSHService:
             self._audit_log("COMMAND_EXECUTION", username, hostname, command=command, result="FAILURE", error=str(e))
             raise
 
-    def get_hardening_status(self, client: paramiko.SSHClient):
+    def get_hardening_status(self, client: paramiko.SSHClient, username: str, hostname: str):
         """
         Effectue des vérifications de hardening sur l'hôte distant.
         """
-        username = client.get_transport().getpeername()[0] # Pas idéal, mais pour l'audit
-        hostname = client.get_transport().getpeername()[0] # Pas idéal, mais pour l'audit
-
         results = {}
         try:
             # 1. Vérification de /etc/ssh/sshd_config permissions
@@ -177,24 +193,29 @@ class SSHService:
                 results['shadow_permissions_check'] = "OK: Permissions restreintes."
 
             # 3. Vérification du statut du firewall (UFW/Iptables)
+            # On exécute les deux indépendamment
             try:
-                output = self.execute_whitelisted_command(client, username, hostname, "ufw status")
+                output = self.execute_whitelisted_command(client, username, hostname, "sudo ufw status")
                 results['ufw_status'] = output
-                if "Status: active" in output:
-                    results['firewall_status_check'] = "OK: UFW actif."
-                else:
-                    results['firewall_status_check'] = "WARNING: UFW inactif ou non configuré."
-            except Exception:
-                # Si UFW n'est pas installé, essayer Iptables
-                output = self.execute_whitelisted_command(client, username, hostname, "iptables -L -n")
+            except Exception as e:
+                results['ufw_status'] = f"Erreur ou UFW non installé: {e}"
+
+            try:
+                output = self.execute_whitelisted_command(client, username, hostname, "sudo iptables -L -n")
                 results['iptables_status'] = output
-                if "Chain INPUT (policy ACCEPT)" in output or "Chain FORWARD (policy ACCEPT)" in output:
-                    results['firewall_status_check'] = "WARNING: Iptables avec politique par défaut ACCEPT. Vérifier les règles."
-                else:
-                    results['firewall_status_check'] = "OK: Iptables configuré (politique non ACCEPT par défaut)."
+            except Exception as e:
+                results['iptables_status'] = f"Erreur ou Iptables non accessible: {e}"
+
+            # Analyse synthétique du firewall
+            if "Status: active" in results.get('ufw_status', ''):
+                results['firewall_status_check'] = "OK: UFW est actif et gère le filtrage."
+            elif "Chain INPUT (policy DROP)" in results.get('iptables_status', '') or "Chain INPUT (policy REJECT)" in results.get('iptables_status', ''):
+                results['firewall_status_check'] = "OK: Iptables semble configuré avec une politique restrictive."
+            else:
+                results['firewall_status_check'] = "WARNING: Aucun pare-feu actif ou politique par défaut trop permissive (ACCEPT)."
 
             # 4. Vérification de la configuration SSHD (PermitRootLogin, PasswordAuthentication)
-            output = self.execute_whitelisted_command(client, username, hostname, "grep -E 'PermitRootLogin|PasswordAuthentication|ChallengeResponseAuthentication|UsePAM' /etc/ssh/sshd_config")
+            output = self.execute_whitelisted_command(client, username, hostname, "sudo grep -E 'PermitRootLogin|PasswordAuthentication|ChallengeResponseAuthentication|UsePAM' /etc/ssh/sshd_config")
             results['sshd_config_content'] = output
             if "PermitRootLogin yes" in output:
                 results['sshd_root_login_check'] = "CRITICAL: Connexion root directe autorisée."
@@ -208,12 +229,10 @@ class SSHService:
             results['error'] = str(e)
         return results
 
-    def get_inventory(self, client: paramiko.SSHClient):
+    def get_inventory(self, client: paramiko.SSHClient, username: str, hostname: str):
         """
         Récupère des informations d'inventaire de base.
         """
-        username = client.get_transport().getpeername()[0]
-        hostname = client.get_transport().getpeername()[0]
         inventory = {}
         try:
             inventory['uname'] = self.execute_whitelisted_command(client, username, hostname, "uname -a")
@@ -225,13 +244,11 @@ class SSHService:
             inventory['error'] = str(e)
         return inventory
 
-    def read_log(self, client: paramiko.SSHClient, log_path: str, lines: int = 20):
+    def read_log(self, client: paramiko.SSHClient, username: str, hostname: str, log_path: str, lines: int = 20):
         """
         Lit les dernières lignes d'un fichier de log.
         """
-        username = client.get_transport().getpeername()[0]
-        hostname = client.get_transport().getpeername()[0]
-        command = f"tail -n {lines} {log_path}"
+        command = f"sudo tail -n {lines} {log_path}"
         if not self._is_command_whitelisted(command): # Une commande dynamique doit être gérée différemment
             logger.warning(f"Commande de lecture de log non whitelisted: {command}")
             raise ValueError(f"Commande '{command}' non autorisée pour la lecture de logs.")
@@ -268,23 +285,23 @@ if __name__ == "__main__":
         os.makedirs("./logs")
 
     ssh_service = SSHService()
-    test_hostname = "localhost" # Remplacez par l'IP/hostname de votre cible
-    test_username = os.getenv("USER") # Remplacez par l'utilisateur SSH sur la cible
+    test_hostname = "10.42.0.50" # Remplacez par l'IP/hostname de votre cible
+    test_username = "ragga" # Remplacez par l'utilisateur SSH sur la cible
 
     print(f"Tentative de scan de hardening sur {test_username}@{test_hostname}...")
     try:
         with ssh_service.connect(test_hostname, test_username) as client:
-            hardening_status = ssh_service.get_hardening_status(client)
+            hardening_status = ssh_service.get_hardening_status(client, test_username, test_hostname)
             print("\n--- Hardening Status ---")
             for key, value in hardening_status.items():
                 print(f"{key}: {value}")
 
             print("\n--- Inventaire (uname) ---")
-            inventory = ssh_service.get_inventory(client)
+            inventory = ssh_service.get_inventory(client, test_username, test_hostname)
             print(f"Uname: {inventory.get('uname', 'N/A')}")
 
             print("\n--- Dernières lignes de /var/log/auth.log ---")
-            auth_log = ssh_service.read_log(client, "/var/log/auth.log", lines=5)
+            auth_log = ssh_service.read_log(client, test_username, test_hostname, "/var/log/auth.log", lines=20)
             print(auth_log)
 
     except Exception as e:

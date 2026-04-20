@@ -55,7 +55,7 @@ async def scan_hardening(request: Request, hostname: str = Form(...), username: 
         logger.info(f"Lancement du scan de hardening pour l'hôte: {hostname} par l'utilisateur: {username}")
         # Connexion SSH et exécution des checks
         with ssh_service.connect(hostname, username) as client:
-            hardening_results = ssh_service.get_hardening_status(client)
+            hardening_results = ssh_service.get_hardening_status(client, username, hostname)
         logger.info(f"Scan de hardening terminé pour {hostname}.")
     except Exception as e:
         logger.error(f"Erreur lors du scan de hardening pour {hostname}: {e}", exc_info=True)
