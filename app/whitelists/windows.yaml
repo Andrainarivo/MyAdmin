@@ -1,0 +1,5 @@
+system_info: '^Get-ComputerInfo$'
+packages: '^Get-Package$'
+os_release: '^systeminfo \| findstr /B /C:"OS Name" /C:"OS Version"$'
+services: '^Get-Service \| Where-Object {\$_.Status -eq "Running"}$'
+firewall: '^netsh advfirewall show allprofiles$'

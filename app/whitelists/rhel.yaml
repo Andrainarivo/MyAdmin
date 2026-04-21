@@ -1,0 +1,8 @@
+system_info: '^uname -a$'
+packages: '^rpm -qa$'
+os_release: '^cat /etc/os-release$'
+services: '^systemctl list-units --type=service --state=running$'
+config_files: '^ls -ld /etc/(ssh/sshd_config|shadow)$'
+firewall: '^sudo (firewall-cmd --state|iptables -L -n)$'
+ssh_hardening: '^sudo grep -E ''[a-zA-Z|]+'' /etc/ssh/sshd_config$'
+logs: '^sudo (tail -n \d+ /var/log/secure|journalctl -n \d+ -u sshd)$'
