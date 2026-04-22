@@ -1,0 +1,97 @@
+:root {
+    --parrot-green: #51ff00;
+    --parrot-dark-bg: #0c0c0c;
+    --parrot-card-bg: #161616;
+    --parrot-blue: #00e5ff;
+    --parrot-border: #333;
+}
+
+body {
+    background-color: var(--parrot-dark-bg);
+    color: var(--parrot-green);
+    font-family: 'Cascadia Code', 'Courier New', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.navbar {
+    background-color: #000 !important;
+    border-bottom: 2px solid var(--parrot-green);
+}
+
+.card {
+    background-color: var(--parrot-card-bg);
+    border: 1px solid var(--parrot-border);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+}
+
+.card-header {
+    border-bottom: 1px solid var(--parrot-border);
+    color: var(--parrot-blue);
+    font-weight: bold;
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.form-control, .form-select {
+    background-color: #000;
+    border: 1px solid #444;
+    color: var(--parrot-green);
+}
+
+.form-control:focus, .form-select:focus {
+    background-color: #050505;
+    color: var(--parrot-green);
+    border-color: var(--parrot-green);
+    box-shadow: 0 0 8px rgba(81, 255, 0, 0.3);
+}
+
+.btn-primary { background-color: #004d00; border-color: var(--parrot-green); color: var(--parrot-green); }
+.btn-primary:hover { background-color: var(--parrot-green); color: #000; }
+
+.terminal-window {
+    background: #000;
+    border-radius: 5px;
+    border: 1px solid var(--parrot-border);
+    padding: 15px;
+    font-size: 0.9rem;
+}
+
+.terminal-scroll {
+    max-height: 700px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--parrot-green) #000;
+}
+
+.nav-tabs {
+    border-bottom: 1px solid var(--parrot-border);
+}
+
+.nav-tabs .nav-link {
+    color: var(--parrot-blue);
+    border: none;
+    border-bottom: 2px solid transparent;
+}
+
+.nav-tabs .nav-link.active {
+    background: transparent !important;
+    color: var(--parrot-green) !important;
+    border-bottom: 2px solid var(--parrot-green);
+}
+
+#loading-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.9);
+    z-index: 9999;
+    justify-content: center; align-items: center;
+    flex-direction: column;
+}
+
+footer {
+    margin-top: auto;
+    border-top: 1px solid var(--parrot-border);
+    padding: 1rem 0;
+}

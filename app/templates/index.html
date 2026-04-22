@@ -1,180 +1,49 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MyAdmin</title>
-    <!-- Bootstrap 5 CSS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
-    <!-- Custom CSS (optional) -->
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/style.css') }}">
-</head>
-<body class="bg-light">
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-        <div class="container-fluid">
-            <a class="navbar-brand" href="/">MyAdmin</a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto">
-                    <li class="nav-item">
-                        <a class="nav-link active" aria-current="page" href="/">Accueil</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="#">Inventaire</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="#">Logs</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="#">SNMP (à venir)</a>
-                    </li>
-                </ul>
-            </div>
-        </div>
-    </nav>
+{% extends "layout.html" %}
 
-    <div class="container mt-4">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h1>Console d'Administration</h1>
+{% block content %}
+<div class="container-fluid px-4">
+    <div class="row justify-content-center">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-end mb-4 border-bottom border-secondary pb-2">
+            <h2 class="h4 mb-0"><span class="text-secondary">></span> Console_Admin</h2>
             {% if session.connected %}
-                <a href="/?action=logout" class="btn btn-outline-danger btn-sm">Déconnexion ({{ session.username }}@{{ session.hostname }})</a>
+            <span class="badge bg-dark border border-success text-success">{{ session.username }}@{{ session.hostname }}</span>
             {% endif %}
         </div>
 
-        {% if not session.connected %}
-        <!-- STEP 1 & 2 & 3: CONNECTION WORKFLOW -->
-        <div class="card mb-4">
-            <div class="card-header bg-primary text-white">Établir une session SSH</div>
-            <div class="card-body">
-                <form action="/connect" method="post">
-                    <!-- Phase 1: OS Selection -->
-                    <div id="step-os">
-                        <label class="form-label fw-bold">1. Choisir l'OS cible</label>
-                        <select class="form-select mb-3" name="os_type" onchange="showNext('step-auth')">
-                            <option value="" selected disabled>-- Sélectionner --</option>
-                            <option value="debian">Debian / Ubuntu</option>
-                            <option value="rhel">RHEL / CentOS</option>
-                            <option value="windows">Windows (OpenSSH)</option>
-                        </select>
-                    </div>
-
-                    <!-- Phase 2: Auth Type -->
-                    <div id="step-auth" style="display:none;">
-                        <label class="form-label fw-bold">2. Type d'authentification</label>
-                        <div class="mb-3">
-                            <div class="form-check form-check-inline">
-                                <input class="form-check-input" type="radio" name="auth_type" id="authKey" value="key" onclick="togglePassField('Passphrase')" checked>
-                                <label class="form-check-label" for="authKey">Clé SSH</label>
-                            </div>
-                            <div class="form-check form-check-inline">
-                                <input class="form-check-input" type="radio" name="auth_type" id="authId" value="password" onclick="togglePassField('Mot de passe')">
-                                <label class="form-check-label" for="authId">Identifiant/Password</label>
-                            </div>
-                            <button type="button" class="btn btn-link btn-sm p-0" data-bs-toggle="modal" data-bs-target="#docsModal">Documentation aide</button>
-                        </div>
-                    </div>
-
-                    <!-- Phase 3: Details -->
-                    <div id="step-details" style="display:none;">
-                        <label class="form-label fw-bold">3. Coordonnées de connexion</label>
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                <input type="text" class="form-control" name="hostname" placeholder="Hôte (IP/FQDN)" required>
-                            </div>
-                            <div class="col-md-2">
-                                <input type="number" class="form-control" name="port" value="22" required>
-                            </div>
-                            <div class="col-md-4">
-                                <input type="text" class="form-control" name="username" placeholder="Utilisateur" required>
-                            </div>
-                            <div class="col-md-12">
-                                <input type="password" class="form-control" name="password" id="passInput" placeholder="Passphrase (optionnel)">
-                            </div>
-                            <div class="col-md-12">
-                                <button type="submit" class="btn btn-success w-100">Établir la session</button>
-                            </div>
-                        </div>
-                    </div>
-                </form>
-            </div>
-        </div>
-        {% else %}
-        <!-- DASHBOARD (Only visible when connected) -->
-        <div class="row">
-            <div class="col-md-4">
-                <div class="card mb-4 shadow-sm">
-                    <div class="card-header bg-dark text-white">Actions disponibles</div>
-                    <div class="card-body d-grid gap-2">
-                        <form action="/scan-hardening" method="post"><button type="submit" class="btn btn-primary w-100 text-start">🛡️ Lancer le Scan Hardening</button></form>
-                        <form action="/inventory" method="post"><button type="submit" class="btn btn-secondary w-100 text-start">📦 Scan Inventaire complet</button></form>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-8">
-                <div class="card mb-4 shadow-sm">
-                    <div class="card-header bg-secondary text-white">Terminal Live (Commandes Whitelisted)</div>
-                    <div class="card-body">
-                        <form action="/execute-command" method="post" class="mb-3">
-                            <div class="input-group">
-                                <span class="input-group-text bg-dark text-white">{{ session.username }}@{{ session.hostname }}:$</span>
-                                <input type="text" name="command" class="form-control" placeholder="Entrez une commande..." required>
-                                <button type="submit" class="btn btn-dark">Exécuter</button>
-                            </div>
-                        </form>
-                        {% if live_output %}
-                            <div class="bg-black text-success p-3 rounded font-monospace small">
-                                <div class="text-secondary border-bottom border-secondary mb-2">> {{ last_command }}</div>
-                                <pre class="mb-0" style="white-space: pre-wrap;">{{ live_output }}</pre>
-                            </div>
-                        {% endif %}
-                    </div>
-                </div>
-
-                <!-- AFFICHAGE DES RÉSULTATS DE HARDENING -->
-                {% if hardening_results %}
-                <div class="card shadow-sm">
-                    <div class="card-header bg-warning text-dark fw-bold">Résultats du Hardening Scan</div>
-                    <div class="list-group list-group-flush">
-                        {% for key, value in hardening_results.items() %}
-                        <div class="list-group-item">
-                            <h6 class="mb-1 text-uppercase small text-muted">{{ key }}</h6>
-                            <pre class="bg-light p-2 rounded mb-0 border"><code>{{ value }}</code></pre>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-        </div>
+        {% if error_message %}
+        <div class="alert alert-danger border-0 shadow-sm mb-4">{{ error_message }}</div>
         {% endif %}
 
-        {% if error_message %}
-            <div class="alert alert-danger mt-3 shadow-sm border-0">{{ error_message }}</div>
+        {% if not session.connected %}
+            {% include "partials/_connection_workflow.html" %}
+        {% else %}
+            {% include "partials/_dashboard_view.html" %}
         {% endif %}
     </div>
+</div>
 
-    <!-- Modal Docs -->
-    <div class="modal fade" id="docsModal" tabindex="-1">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <!-- ... contenu du modal ... -->
-             </div>
+<!-- Modal Documentation SSH -->
+<div class="modal fade" id="docsModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content bg-dark text-light border-success">
+            <div class="modal-header border-success">
+                <h5 class="modal-title text-success">Guide : Authentification par Clé SSH</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <h6 class="text-info">1. Génération de la paire de clés </h6>
+                <p>Sur votre machine, générez une clé sécurisée :</p>
+                <pre class="p-2 text-success">ssh-keygen -t rsa -b 4096 </pre>
+                
+                <h6 class="mt-3 text-info">2. Transfert vers l'hôte distant</h6>
+                <p>Déployez votre clé publique sur le serveur cible :</p>
+                <pre class="p-2 text-success">ssh-copy-id [PUBKEY_PATH] -p [PORT] [USER]@[HOST]</pre>
+                
+                <h6 class="mt-3 text-info">3. Configuration application</h6>
+                <p>Vérifiez que le chemin de votre clé privée dans le fichier <code>.env</code> est correct (variable <code>SSH_PRIVATE_KEY_PATH</code>).</p>
+            </div>
          </div>
      </div>
-
-    <script>
-        function showNext(id) {
-            document.getElementById(id).style.display = 'block';
-            if(id === 'step-auth') document.getElementById('step-details').style.display = 'block';
-        }
-        function togglePassField(label) {
-            document.getElementById('passInput').placeholder = label + " (optionnel)";
-        }
-    </script>
-
-    <!-- Bootstrap 5 JS -->
- <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.min.js" integrity="sha384-0pUGZvbkm6XF6gxjEnlmuGrJXVbNuzT9qBBavbLwCsOGabYfZo0T0to5eqruptLy" crossorigin="anonymous"></script>
-</body>
-</html>
+</div>
+{% endblock %}

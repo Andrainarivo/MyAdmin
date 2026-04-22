@@ -1,0 +1,53 @@
+<div class="card">
+    <div class="card-header">Initialisation de la session</div>
+    <div class="card-body p-4">
+        {% if not session.os_type %}
+        <form action="/select-os" method="post">
+            <label class="form-label fw-bold mb-3">1. Sélection de la plateforme cible</label>
+            <div class="row g-3">
+                <div class="col-md-8">
+                    <select class="form-select" name="os_type" required>
+                        <option value="" disabled selected>Choisir un OS...</option>
+                        <option value="debian">Debian / Ubuntu</option>
+                        <option value="rhel">RHEL / CentOS</option>
+                        <option value="windows">Windows Server</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <button type="submit" class="btn btn-primary w-100">Suivant</button>
+                </div>
+            </div>
+        </form>
+        {% elif not session.auth_type %}
+        <form action="/select-auth" method="post">
+            <label class="form-label fw-bold mb-3">2. Méthode d'authentification [{{ session.os_type.upper() }}]</label>
+            <div class="d-flex gap-3 mb-4">
+                <button type="submit" name="auth_type" value="key" class="btn btn-outline-success flex-grow-1">Clé SSH Privée</button>
+                <button type="submit" name="auth_type" value="password" class="btn btn-outline-info flex-grow-1">Mot de passe / Identifiant</button>
+            </div>
+            <div class="d-flex justify-content-between">
+                <a href="/?action=reset" class="btn btn-link btn-sm text-secondary p-0">Modifier l'OS</a>
+                <button type="button" class="btn btn-link btn-sm text-info p-0" data-bs-toggle="modal" data-bs-target="#docsModal">Besoin d'aide ?</button>
+            </div>
+        </form>
+        {% else %}
+        <form action="/connect" method="post" onsubmit="showLoading()">
+            <label class="form-label fw-bold mb-3">3. Paramètres de connexion [{{ session.auth_type.upper() }}]</label>
+            <div class="row g-3">
+                <div class="col-md-9"><input type="text" name="hostname" class="form-control" placeholder="Hôte (IP ou FQDN)" required></div>
+                <div class="col-md-3"><input type="number" name="port" class="form-control" value="22" required></div>
+                <div class="col-md-12"><input type="text" name="username" class="form-control" placeholder="Utilisateur" required></div>
+                {% if session.auth_type == 'password' %}
+                <div class="col-md-12"><input type="password" name="password" class="form-control" placeholder="Mot de passe" required></div>
+                {% else %}
+                <div class="col-md-12"><input type="password" name="password" class="form-control" placeholder="Passphrase de la clé (si applicable)"></div>
+                {% endif %}
+                <div class="col-md-12 mt-4">
+                    <button type="submit" class="btn btn-success w-100 py-2">Ouvrir la session</button>
+                    <a href="/?action=reset" class="btn btn-link btn-sm text-secondary d-block text-center mt-2">Recommencer</a>
+                </div>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+</div>
