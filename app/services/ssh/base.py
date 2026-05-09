@@ -61,11 +61,23 @@ class SSHBaseService:
         finally:
             client.close()
 
-    def _execute_command(self, client: paramiko.SSHClient, command: str):
+    def _execute_command(self, client: paramiko.SSHClient, command: str, sudo_password: str = None):
         use_pty = "sudo" in command
+
+        # Si la commande contient "sudo" mais pas "sudo -S", on ajoute "-S" pour pouvoir envoyer le mot de passe
+        if "sudo" in command and "sudo -S" not in command:
+            command = command.replace("sudo", "sudo -S", 1)
+
         full_command = f"export PAGER=cat; export SYSTEMD_PAGER=; export TERM=dumb; {command}"
         stdin, stdout, stderr = client.exec_command(full_command, get_pty=use_pty)
-        stdin.close()
+        
+        # Si la commande nécessite sudo, on envoie le mot de passe
+        if use_pty and sudo_password:
+            time.sleep(0.1)  # Attente pour que le prompt sudo soit prêt
+            stdin.write(sudo_password + "\n")
+            stdin.flush()
+        
+        stdin.close()  # On n'a plus besoin de stdin après l'envoi du mot de passe
 
         output_chunks = []
         while not stdout.channel.exit_status_ready():
@@ -76,16 +88,23 @@ class SSHBaseService:
         output_chunks.append(stdout.read().decode(errors='ignore'))
         output = "".join(output_chunks).replace('\r', '').strip()
         error = stderr.read().decode(errors='ignore').strip() if not use_pty else ""
+        
+        # Nettoyage des prompts sudo du résultat
+        output = re.sub(r'\[sudo\] password for [^:]+:\s*', '', output).strip()
+
         return output, error, stdout.channel.recv_exit_status()
 
-    def execute_whitelisted_command(self, client: paramiko.SSHClient, username: str, hostname: str, command: str, os_type: str):
+    def execute_whitelisted_command(self, client: paramiko.SSHClient, username: str, hostname: str, command: str, os_type: str, sudo_password: str = None):
         # On utilise re.fullmatch pour s'assurer que toute la commande correspond au motif (sécurité)
         whitelist = self.whitelists.get(os_type, {})
         if not any(re.fullmatch(pattern, command) for pattern in whitelist.values()):
             self._audit_log("COMMAND_REJECTION", username, hostname, command=command)
             raise ValueError(f"Commande non autorisée: {command}")
         
-        output, error, status = self._execute_command(client, command)
+        # Si la commande est dans la whitelist, on l'exécute
+        output, error, status = self._execute_command(client, command, sudo_password)
+        
+        # On considère que toute sortie sur stderr est une erreur, même si le code de retour est 0     
         if status != 0:
             self._audit_log("COMMAND_FAILURE", username, hostname, command=command, error=error)
             raise Exception(f"Erreur ({status}): {error or output}")
