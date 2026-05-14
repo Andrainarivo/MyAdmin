@@ -1,93 +1,80 @@
-<div class="row g-4">
-    <!-- Sidebar Actions -->
-    <div class="col-xl-2 col-md-3">
-        <div class="card border-secondary">
-            <div class="card-header text-center small">SYSTÈME</div>
-            <div class="card-body p-2 d-grid gap-2">
-                <form action="/scan-hardening" method="post" onsubmit="showLoading()">
-                    <button type="submit" class="btn btn-outline-primary btn-sm w-100 text-start">🛡️ Hardening</button>
-                </form>
-                <form action="/inventory" method="post" onsubmit="showLoading()">
-                    <button type="submit" class="btn btn-outline-info btn-sm w-100 text-start">📦 Inventaire</button>
-                </form>
-                <hr class="my-1 border-secondary">
-                <a href="/?action=logout" class="btn btn-outline-danger btn-sm w-100 text-start">🔌 Quitter</a>
-            </div>
-        </div>
+<aside class="sidebar">
+    <div class="sidebar-nav d-flex flex-column h-100">
+        
+        <div class="sidebar-heading">Vue d'ensemble</div>
+        <a href="#" class="nav-link active"><i class="fa-solid fa-terminal fa-fw me-2"></i> Terminal Live</a>
+        
+        <div class="sidebar-heading">Système & Sécurité</div>
+        <form action="/inventory" method="post" onsubmit="showLoading()" class="m-0">
+            <button type="submit" class="nav-link w-100 text-start border-0 bg-transparent"><i class="fa-solid fa-boxes-stacked fa-fw me-2"></i> Inventaire Matériel</button>
+        </form>
+        <form action="/scan-hardening" method="post" onsubmit="showLoading()" class="m-0">
+            <button type="submit" class="nav-link w-100 text-start border-0 bg-transparent"><i class="fa-solid fa-shield-halved fa-fw me-2"></i> Audit Hardening</button>
+        </form>
+
+        <div class="sidebar-heading">Gestion Avancée (À venir)</div>
+        <a href="#" class="nav-link text-muted"><i class="fa-brands fa-linux fa-fw me-2"></i> Services (systemd)</a>
+        <a href="#" class="nav-link text-muted"><i class="fa-solid fa-network-wired fa-fw me-2"></i> Réseau (netstat)</a>
+        <a href="#" class="nav-link text-muted"><i class="fa-solid fa-microchip fa-fw me-2"></i> Noyau (sysctl)</a>
+
     </div>
+</aside>
 
-    <!-- Main Console Area -->
-    <div class="col-xl-10 col-md-9">
-        <ul class="nav nav-tabs mb-3" id="consoleTabs" role="tablist">
-            <li class="nav-item">
-                <button class="nav-link {% if not inventory and not hardening_results %}active{% endif %}" id="live-tab" data-bs-toggle="tab" data-bs-target="#live" type="button">TERMINAL LIVE</button>
-            </li>
-            <li class="nav-item">
-                <button class="nav-link {% if inventory %}active{% endif %}" id="inventory-tab" data-bs-toggle="tab" data-bs-target="#inventory" type="button">INVENTAIRE</button>
-            </li>
-            <li class="nav-item">
-                <button class="nav-link {% if hardening_results %}active{% endif %}" id="security-tab" data-bs-toggle="tab" data-bs-target="#security" type="button">SÉCURITÉ</button>
-            </li>
-        </ul>
+<main class="main-content">
+    <div class="container-fluid">
+        <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom border-secondary">
+            <h1 class="h3 mb-0">Console Interactive</h1>
+            <span class="text-muted">OS Cible : {{ session.os_type | capitalize }}</span>
+        </div>
 
-        <div class="tab-content terminal-window" id="consoleTabsContent">
-            <!-- Tab: Live Terminal -->
-            <div class="tab-pane fade {% if not inventory and not hardening_results %}show active{% endif %}" id="live" role="tabpanel">
-                <form action="/execute-command" method="post" onsubmit="showLoading()" class="mb-3">
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-transparent border-0 text-success fw-bold"># {{ session.username }}></span>
-                        <input type="text" name="command" class="form-control border-0 border-bottom rounded-0" placeholder="Saisir commande..." required autocomplete="off">
-                    </div>
-                </form>
-                <div class="terminal-scroll">
-                    {% if live_output %}
-                        <div class="mb-3">
-                            <div class="text-secondary small">> {{ last_command }}</div>
-                            <pre class="text-success small mb-0">{{ live_output }}</pre>
-                        </div>
-                    {% else %}
-                        <p class="text-muted small italic">En attente de commandes...</p>
-                    {% endif %}
-                </div>
-            </div>
-
-            <!-- Tab: Inventory -->
-            <div class="tab-pane fade {% if inventory %}show active{% endif %}" id="inventory" role="tabpanel">
-                <div class="terminal-scroll">
+        <div class="row">
+            <div class="col-12">
                 {% if inventory %}
-                    {% for key, val in inventory.items() %}
-                        <div class="mb-4">
-                            <div class="text-info text-uppercase fw-bold small mb-1">{{ key.replace('_', ' ') }}</div>
-                            <div class="ps-3 border-start border-secondary">
-                                {% if val is iterable and val is not string %}
-                                    <pre class="small text-light">{{ val | tojson(indent=2) }}</pre>
-                                {% else %}
-                                    <pre class="small text-light">{{ val }}</pre>
-                                {% endif %}
-                            </div>
+                    <div class="card mb-4">
+                        <div class="card-header"><i class="fa-solid fa-boxes-stacked me-2"></i>Rapport d'Inventaire</div>
+                        <div class="card-body">
+                            {% for key, val in inventory.items() %}
+                                <div class="mb-3">
+                                    <h6 class="text-info">{{ key | upper }}</h6>
+                                    <div class="terminal-window">{{ val }}</div>
+                                </div>
+                            {% endfor %}
                         </div>
-                    {% endfor %}
-                {% else %}
-                    <p class="text-muted text-center py-5">Aucune donnée d'inventaire. Lancez un scan.</p>
+                    </div>
                 {% endif %}
-                </div>
-            </div>
 
-            <!-- Tab: Security/Hardening -->
-            <div class="tab-pane fade {% if hardening_results %}show active{% endif %}" id="security" role="tabpanel">
-                <div class="terminal-scroll">
                 {% if hardening_results %}
-                    {% for key, val in hardening_results.items() %}
-                        <div class="mb-3">
-                            <div class="text-warning small text-uppercase fw-bold">[{{ key }}]</div>
-                            <pre class="small border-start border-warning ms-2 ps-2 text-light">{{ val }}</pre>
+                    <div class="card mb-4">
+                        <div class="card-header text-warning"><i class="fa-solid fa-shield-halved me-2"></i>Rapport de Sécurité</div>
+                        <div class="card-body">
+                            {% for key, val in hardening_results.items() %}
+                                <div class="mb-3">
+                                    <h6 class="text-warning">{{ key | upper }}</h6>
+                                    <div class="terminal-window">{{ val }}</div>
+                                </div>
+                            {% endfor %}
                         </div>
-                    {% endfor %}
-                {% else %}
-                    <p class="text-muted text-center py-5">Aucun rapport de sécurité généré.</p>
+                    </div>
                 {% endif %}
+
+                <div class="card">
+                    <div class="card-header"><i class="fa-solid fa-terminal me-2"></i>Exécution de commande (Liste Blanche)</div>
+                    <div class="card-body">
+                        <form action="/execute-command" method="post" onsubmit="showLoading()" class="mb-3">
+                            <div class="input-group">
+                                <span class="input-group-text bg-dark border-secondary text-success">$</span>
+                                <input type="text" name="command" class="form-control" placeholder="Entrez une commande autorisée (ex: uname -a)" required autofocus>
+                                <button class="btn btn-primary" type="submit">Exécuter</button>
+                            </div>
+                        </form>
+
+                        {% if live_output %}
+                            <div class="text-muted small mb-1">Dernière commande : <code>{{ last_command }}</code></div>
+                            <div class="terminal-window">{{ live_output }}</div>
+                        {% endif %}
+                    </div>
                 </div>
             </div>
         </div>
     </div>
-</div>
+</main>

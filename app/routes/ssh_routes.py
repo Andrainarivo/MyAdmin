@@ -1,5 +1,4 @@
-from fastapi import APIRouter, Request, Form, HTTPException
-import paramiko
+from fastapi import APIRouter, Request, Form
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
@@ -8,7 +7,6 @@ from app.services.ssh.session_manager import session_manager
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
 ssh_service = SSHService()
-#session_manager = SSHSessionManager()
 
 @router.get("/", response_class=HTMLResponse)
 async def index(request: Request):
