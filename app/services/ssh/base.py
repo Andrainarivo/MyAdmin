@@ -1,9 +1,9 @@
 import os
 import re
-import logging
-import paramiko
-import yaml
 import time
+import logging
+import yaml
+import paramiko
 from contextlib import contextmanager
 from dotenv import load_dotenv
 
@@ -65,27 +65,41 @@ class SSHBaseService:
         use_pty = "sudo" in command
 
         # Si la commande contient "sudo" mais pas "sudo -S", on ajoute "-S" pour pouvoir envoyer le mot de passe
-        if "sudo" in command and "sudo -S" not in command:
-            command = command.replace("sudo", "sudo -S", 1)
+        if "sudo" in command:
+            if sudo_password and "sudo -S" not in command:
+                command = command.replace("sudo", "sudo -S", 1)
+            else:
+                use_pty = False  # Si on n'a pas de mot de passe, on ne peut pas utiliser sudo -S, donc pas de PTY
+            
 
         full_command = f"export PAGER=cat; export SYSTEMD_PAGER=; export TERM=dumb; {command}"
         stdin, stdout, stderr = client.exec_command(full_command, get_pty=use_pty)
         
-        # Si la commande nécessite sudo, on envoie le mot de passe
+        # Si on utilise un PTY pour sudo, on doit envoyer le mot de passe via stdin
         if use_pty and sudo_password:
-            time.sleep(0.1)  # Attente pour que le prompt sudo soit prêt
+            time.sleep(0.1)
             stdin.write(sudo_password + "\n")
             stdin.flush()
-        
-        stdin.close()  # On n'a plus besoin de stdin après l'envoi du mot de passe
+        stdin.close()
 
         output_chunks = []
+        
+        start_time = time.time()
+        exec_timeout = start_time + 60  # Timeout global de 60 secondes pour l'exécution de la commande
+
         while not stdout.channel.exit_status_ready():
             if stdout.channel.recv_ready():
                 output_chunks.append(stdout.channel.recv(1024).decode(errors='ignore'))
+            
+            if(time.time() - start_time) > exec_timeout:
+                stdout.channel.close()
+                stderr.channel.close()
+                raise TimeoutError("L'exécution de la commande a dépassé le délai imparti.")
+
             time.sleep(0.01)
         
-        output_chunks.append(stdout.read().decode(errors='ignore'))
+        if stdout.channel.recv_ready():
+            output_chunks.append(stdout.read().decode(errors='ignore'))
         output = "".join(output_chunks).replace('\r', '').strip()
         error = stderr.read().decode(errors='ignore').strip() if not use_pty else ""
         

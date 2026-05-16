@@ -1,119 +1,159 @@
-from fastapi import APIRouter, Request, Form
-from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
+from fastapi import APIRouter, Request, HTTPException
+from pydantic import BaseModel
+from typing import Optional
 
 from app.services.ssh.service import SSHService
 from app.services.ssh.session_manager import session_manager
-router = APIRouter()
-templates = Jinja2Templates(directory="app/templates")
+
+router = APIRouter(prefix="/api/ssh", tags=["SSH Administration"])
 ssh_service = SSHService()
 
-@router.get("/", response_class=HTMLResponse)
-async def index(request: Request):
-    action = request.query_params.get("action")
-    if action in ["logout", "reset"]:
-        request.session.clear()
-    return templates.TemplateResponse(request=request, name="index.html", context={"session": request.session})
+# --- MODÈLES PYDANTIC (Pour la validation du JSON entrant) ---
+
+class OSSelection(BaseModel):
+    os_type: str
+
+class AuthSelection(BaseModel):
+    auth_type: str
+
+class ConnectionParams(BaseModel):
+    hostname: str
+    username: str
+    password: Optional[str] = None
+    port: int = 22
+
+class CommandRequest(BaseModel):
+    command: str
+
+# --- ROUTES REST ---
+
+@router.get("/status")
+async def get_session_status(request: Request):
+    """Vérifie l'état actuel de la session"""
+    return {
+        "connected": request.session.get("connected", False),
+        "os_type": request.session.get("os_type"),
+        "auth_type": request.session.get("auth_type"),
+        "hostname": request.session.get("hostname"),
+        "username": request.session.get("username")
+    }
 
 @router.post("/select-os")
-async def select_os(request: Request, os_type: str = Form(...)):
-    request.session["os_type"] = os_type
-    return templates.TemplateResponse(request=request, name="index.html", context={"session": request.session})
+async def select_os(payload: OSSelection, request: Request):
+    request.session["os_type"] = payload.os_type
+    return {"message": "OS sélectionné avec succès", "os_type": payload.os_type}
 
 @router.post("/select-auth")
-async def select_auth(request: Request, auth_type: str = Form(...)):
-    request.session["auth_type"] = auth_type
-    return templates.TemplateResponse(request=request, name="index.html", context={"session": request.session})
+async def select_auth(payload: AuthSelection, request: Request):
+    request.session["auth_type"] = payload.auth_type
+    return {"message": "Méthode d'authentification sélectionnée", "auth_type": payload.auth_type}
 
-@router.post("/connect", response_class=HTMLResponse)
-async def connect(request: Request, hostname: str = Form(...), username: str = Form(...), 
-                  password: str = Form(None), port: int = Form(22)):
+@router.post("/connect")
+async def connect(payload: ConnectionParams, request: Request):
     try:
-        with ssh_service.connect(hostname, username, password, port) as client:
-            # Test de connexion réussi, on stocke les infos en session
+        with ssh_service.connect(payload.hostname, payload.username, payload.password, payload.port) as client:
+            # Succès : on stocke dans la RAM
             token = session_manager.save_credentials({
-                "hostname": hostname,
-                "username": username,
-                "password": password,
-                "port": port
+                "hostname": payload.hostname,
+                "username": payload.username,
+                "password": payload.password,
+                "port": payload.port
             })
     
+            # On met à jour le cookie de session
             request.session.update({
                 "connected": True,
-                "hostname": hostname,
-                "username": username,
+                "hostname": payload.hostname,
+                "username": payload.username,
                 "vault_token": token,
-                "os_type": request.session.get("os_type", "linux")  # Valeur par défaut si non sélectionné
+                "os_type": request.session.get("os_type", "debian") # Fallback sécurisé
             })
-        return templates.TemplateResponse(request=request, name="index.html", context={"session": request.session})
-
+            
+        return {"message": "Connexion SSH établie avec succès"}
     except Exception as e:
-        return templates.TemplateResponse(request=request, name="index.html", context={
-            "error_message": f"Connexion impossible: {str(e)}", "session": request.session
-        })
+        raise HTTPException(status_code=401, detail=f"Connexion impossible: {str(e)}")
 
-@router.post("/scan-hardening", response_class=HTMLResponse)
+@router.get("/scan-hardening")
 async def scan_hardening(request: Request):
     token = request.session.get("vault_token")
     if not request.session.get("connected") or not token:
-        return templates.TemplateResponse(request=request, name="index.html", context={"error_message": "Session expirée", "session": request.session})
+        raise HTTPException(status_code=401, detail="Session expirée ou non authentifié")
     
-    # Récupération sécurisée depuis la RAM
     creds = session_manager.get_credentials(token)
     if not creds:
         request.session.clear()
-        return templates.TemplateResponse(request=request, name="index.html", context={"error_message": "Données en cache introuvables. Reconnectez-vous.", "session": request.session})
+        raise HTTPException(status_code=401, detail="Données en cache introuvables. Reconnectez-vous.")
 
     try:
         with ssh_service.connect(creds["hostname"], creds["username"], creds["password"], creds["port"]) as client:
-            # On passe le mot de passe pour les éventuelles commandes sudo
             results = ssh_service.get_hardening_status(
                 client, creds["username"], creds["hostname"], request.session.get("os_type"), sudo_password=creds["password"]
             )
-        return templates.TemplateResponse(request=request, name="index.html", context={
-            "hardening_results": results, "session": request.session
-        })
+        return {"status": "success", "data": results}
     except Exception as e:
-        return templates.TemplateResponse(request=request, name="index.html", context={"error_message": str(e), "session": request.session})
+        raise HTTPException(status_code=500, detail=str(e))
 
-@router.post("/inventory", response_class=HTMLResponse)
+@router.get("/inventory")
 async def scan_inventory(request: Request):
     token = request.session.get("vault_token")
     if not request.session.get("connected") or not token:
-        return templates.TemplateResponse(request=request, name="index.html", context={"error_message": "Session expirée", "session": request.session})
+        raise HTTPException(status_code=401, detail="Session expirée ou non authentifié")
     
     creds = session_manager.get_credentials(token)
     if not creds:
         request.session.clear()
-        return templates.TemplateResponse(request=request, name="index.html", context={"error_message": "Données en cache introuvables. Reconnectez-vous.", "session": request.session})
+        raise HTTPException(status_code=401, detail="Données en cache introuvables. Reconnectez-vous.")
 
     try:
         with ssh_service.connect(creds["hostname"], creds["username"], creds["password"], creds["port"]) as client:
             results = ssh_service.get_inventory(
                 client, creds["username"], creds["hostname"], request.session.get("os_type"), sudo_password=creds["password"]
             )
-        return templates.TemplateResponse(request=request, name="index.html", context={"inventory": results, "session": request.session})
+        return {"status": "success", "data": results}
     except Exception as e:
-        return templates.TemplateResponse(request=request, name="index.html", context={"error_message": str(e), "session": request.session})
+        raise HTTPException(status_code=500, detail=str(e))
 
-@router.post("/execute-command", response_class=HTMLResponse)
-async def execute_live_command(request: Request, command: str = Form(...)):
+@router.post("/execute-command")
+async def execute_live_command(payload: CommandRequest, request: Request):
     token = request.session.get("vault_token")
     if not request.session.get("connected") or not token:
-        return templates.TemplateResponse(request=request, name="index.html", context={"error_message": "Session expirée", "session": request.session})
+        raise HTTPException(status_code=401, detail="Session expirée ou non authentifié")
     
     creds = session_manager.get_credentials(token)
     if not creds:
         request.session.clear()
-        return templates.TemplateResponse(request=request, name="index.html", context={"error_message": "Données en cache introuvables. Reconnectez-vous.", "session": request.session})
+        raise HTTPException(status_code=401, detail="Données en cache introuvables. Reconnectez-vous.")
 
     try:
         with ssh_service.connect(creds["hostname"], creds["username"], creds["password"], creds["port"]) as client:
             output = ssh_service.execute_whitelisted_command(
-                client, creds["username"], creds["hostname"], command, request.session.get("os_type"), sudo_password=creds["password"]
+                client, creds["username"], creds["hostname"], payload.command, request.session.get("os_type"), sudo_password=creds["password"]
             )
-        return templates.TemplateResponse(request=request, name="index.html", context={
-            "live_output": output, "last_command": command, "session": request.session
-        })
+        return {"status": "success", "command": payload.command, "output": output}
+    except ValueError as ve:
+        # Erreur spécifique si la commande n'est pas dans la whitelist
+        raise HTTPException(status_code=403, detail=str(ve))
     except Exception as e:
-        return templates.TemplateResponse(request=request, name="index.html", context={"error_message": str(e), "session": request.session})
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.post("/logout")
+async def logout(request: Request):
+    request.session.clear()
+    return {"message": "Déconnexion réussie"}
+
+@router.post("/logout", tags=["Session"])
+async def logout(request: Request):
+    """Déconnecte l'utilisateur et nettoie la session."""
+
+    token = request.session.get("vault_token")
+    if token:
+        if hasattr(session_manager, "remove_session"):
+            session_manager.remove_session(token)
+        else:            # Fallback si la méthode n'existe pas (compatibilité avec d'autres implémentations)
+            session_manager._store.pop(token, None)
+
+    request.session.clear()
+    return {
+        "status": "success",
+        "message": "Déconnexion réussie"
+        }

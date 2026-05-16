@@ -18,6 +18,6 @@ class SessionManager:
     def remove_session(self, token: str):
         """Supprime une session du stockage."""
         if token in self._store:
-            del self._store[token]
+            return self._store.pop(token, None)
 
 session_manager = SessionManager()
