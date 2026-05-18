@@ -12,6 +12,7 @@ class User(Base):
     username = Column(String, unique=True, index=True, nullable=False, index=True)
     email = Column(String, unique=True, index=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
+    role = Column(String(20), default="operator", nullable=False)  # 'admin' ou 'operator'
     created_at = Column(DateTime, default=datetime.timezone.utc)
 
     # Relationships
