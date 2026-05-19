@@ -1,6 +1,3 @@
-# app/models/ssh_data.py
-import datetime
-
 from sqlalchemy import Column, Integer, String, Text, Boolean, ForeignKey, DateTime
 from sqlalchemy.orm import relationship
 

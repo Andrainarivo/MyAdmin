@@ -40,7 +40,7 @@ def login(credentials: LoginRequest, request: Request, db: Session = Depends(get
     # Generate session token
     token_value = generate_secure_token()
     token_hash = hash_password(token_value)
-    expires_at = datetime.datetime.utcnow() + datetime.timedelta(hours=1)  # Token valid for 1 hour
+    expires_at = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)  # Token valid for 1 hour
 
     session_token = SessionToken(
         user_id=user.id,

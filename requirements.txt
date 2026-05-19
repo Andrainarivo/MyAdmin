@@ -26,13 +26,13 @@ markdown-it-py==4.0.0
 MarkupSafe==3.0.3
 mdurl==0.1.2
 paramiko==4.0.0
-passlib==1.7.4
 pycparser==3.0
 pydantic==2.13.0
 pydantic-extra-types==2.11.1
 pydantic-settings==2.13.1
 pydantic_core==2.46.0
 Pygments==2.20.0
+PyMySQL==1.2.0
 PyNaCl==1.6.2
 python-dotenv==1.2.2
 python-multipart==0.0.26

@@ -4,3 +4,5 @@ __pycache__/
 labo/
 logs/
 *.log
+.vscode/
+config/

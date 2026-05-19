@@ -1,20 +1,29 @@
 import os
 import sys
+import bcrypt
 
 import secrets
 from cryptography.fernet import Fernet
-from passlib.context import CryptContext
 
-# Password hashing context
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 def hash_password(password: str) -> str:
-    """Hash a plaintext password."""
-    return pwd_context.hash(password)
+    """
+    Hash a plaintext password using bcrypt with a generated salt.   
+    """
+    password_bytes = password.encode('utf-8')
+    salt = bcrypt.gensalt(rounds=12)  # 12 rounds for good security without being too slow
+    hashed = bcrypt.hashpw(password_bytes, salt)
+    return hashed.decode('utf-8')
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a plaintext password against a hashed password."""
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        plain_password_bytes = plain_password.encode('utf-8')
+        hashed_password_bytes = hashed_password.encode('utf-8')
+        return bcrypt.checkpw(plain_password_bytes, hashed_password_bytes)
+    except Exception as e:
+        print(f"Error occurred while verifying password: {e}")
+        return False
 
 def generate_secure_token(length: int = 32) -> str:
     """Generate a secure random token of specified length."""

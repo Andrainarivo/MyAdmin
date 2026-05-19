@@ -14,6 +14,6 @@ class CommandLog(Base):
     command = Column(String(255), nullable=False)
     status = Column(String(50), nullable=False)
     output_preview = Column(Text, nullable=True) # Store a preview of the command output (e.g., first 500 characters)
-    executed_at = Column(DateTime, default=datetime.timezone.utc)
+    executed_at = Column(DateTime, default=datetime.datetime.now(datetime.timezone.utc))
     
     user = relationship("User", back_populates="logs")
