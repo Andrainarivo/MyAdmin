@@ -4,7 +4,7 @@ from .hardening import SSHHardeningMixin
 
 class SSHService(SSHInventoryMixin, SSHHardeningMixin):
     """
-    Service SSH unifié utilisant l'héritage multiple (Mixins).
+    Service SSH unifié agrégeant les fonctionnalités d'inventaire et d'audit.
     """
     def __init__(self):
         super().__init__()
