@@ -7,7 +7,7 @@ from app.api.deps import get_current_admin
 from app.models.user import User
 from app.models.ssh_data import CommandWhitelist
 
-router = APIRouter(prefix="/api/v1/admin", tags=["Administration Globale"])
+router = APIRouter()
 
 class WhitelistCreate(BaseModel):
     os_type: str

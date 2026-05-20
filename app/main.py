@@ -57,7 +57,7 @@ app.add_middleware(
 if os.path.exists("app/static"):
     app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
-# Inclusion des routeurs selon la convention app/api/v1/
+# Inclusion des routeurs selon la convention api/v1/
 app.include_router(auth_routes.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(ssh_routes.router, prefix="/api/v1/ssh", tags=["SSH Operations"])
 app.include_router(admin_routes.router, prefix="/api/v1/admin", tags=["Admin Management"])

@@ -1,4 +1,5 @@
 import datetime
+import hashlib
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
@@ -26,38 +27,49 @@ def get_current_token(token: str = Depends(oauth2_scheme)) -> str:
 
     return token
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
-    """
-    Dépendance principale : Valide le token, vérifie son expiration, et retourne l'utilisateur associé.
-    Si le token est invalide ou expiré, une exception HTTP 401 est levée.
-     - On vérifie d'abord que le token existe en base.
-     - Ensuite, on vérifie que le token n'est pas expiré.
-     - Si tout est bon, on retourne l'utilisateur lié à ce token.
-    """
-    session_db = db.query(SessionToken).filter(SessionToken.token_hash == token).first()
 
-    if not session_db:
+def get_valid_session_token(
+    db: Session = Depends(get_db), 
+    token_str: str = Depends(get_current_token)
+) -> SessionToken:
+    """Récupère et valide l'existence du token dans la BDD."""
+    
+    # On applique le même traitement qu'au login pour retrouver le hash correspondant
+    target_hash = hashlib.sha256(token_str.encode()).hexdigest()
+    
+    current_token = db.query(SessionToken).filter(SessionToken.token_hash == target_hash).first()
+    
+    if not current_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token d'authentification invalide ou introuvable.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+        
+    # Vérifier aussi l'expiration ici pour sécuriser toutes les routes d'un coup
+    if current_token.expires_at:
+            now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) 
+            if current_token.expires_at < now:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED, 
+                    detail="Token expiré."
+                )
+                
+    return current_token
 
-    # Comparaison stricte en UTC pour éviter les problèmes de fuseaux horaires
-    now = datetime.datetime.now(datetime.timezone.utc)
-    # On s'assure que expires_at est bien en UTC (en cas de données mal formées)
-    expires_at = session_db.expires_at.replace(tzinfo=datetime.timezone.utc) if session_db.expires_at.tzinfo is None else session_db.expires_at
 
-    if expires_at < now:
-        db.delete(session_db)
-        db.commit()
+def get_current_user(
+    db: Session = Depends(get_db),
+    current_token: SessionToken = Depends(get_valid_session_token) # <-- Réutilisation magique
+) -> User:
+    """Récupère l'utilisateur associé au token préalablement validé."""
+    user = db.query(User).filter(User.id == current_token.user_id).first()
+    if not user:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Session expirée. Veuillez vous reconnecter.",
-            headers={"WWW-Authenticate": "Bearer"},
+            status_code=status.HTTP_404_NOT_FOUND, 
+            detail="Utilisateur introuvable."
         )
-
-    return session_db.user
+    return user
 
 
 def get_current_admin(current_user: User = Depends(get_current_user)) -> User:

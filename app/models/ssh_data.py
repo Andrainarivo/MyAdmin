@@ -19,12 +19,12 @@ class EncryptedSSHSession(Base):
     __tablename__ = "ssh_sessions"
 
     id = Column(Integer, primary_key=True, index=True)
-    # Lié au token de l'API : Si l'utilisateur se déconnecte, on purge la session SSH
     api_token_id = Column(Integer, ForeignKey("session_tokens.id", ondelete="CASCADE"), unique=True)
     
     target_host = Column(String(255), nullable=False)
     target_port = Column(Integer, default=22)
     target_user = Column(String(100), nullable=False)
+    os_type = Column(String(30), nullable=False, default="debian")
     
     # LE COFFRE-FORT : Mots de passe ou clés chiffrés en AES
     encrypted_password_or_key = Column(Text, nullable=False) 
