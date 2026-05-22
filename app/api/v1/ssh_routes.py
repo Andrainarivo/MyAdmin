@@ -5,8 +5,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 import paramiko
 
-from app.core.database import get_db
-from app.core.security import encrypt_credential, decrypt_credential
+from app.config.database import get_db
+from app.config.security import encrypt_credential, decrypt_credential
 from app.api.deps import get_current_user, get_valid_session_token  # Dépendances d'auth
 from app.models.user import User, SessionToken
 from app.models.ssh_data import EncryptedSSHSession
@@ -28,8 +28,9 @@ class ConnectionParams(BaseModel):
 class CommandRequest(BaseModel):
     command: str
 
-# --- SOUS-DÉPENDANCE DE CENTRALISATION ---
+# --- FONCTIONS UTILITAIRES ---
 
+# Fonction utilitaire interne pour éviter la redondance dans les routes SSH qui ont besoin de vérifier l'existence d'une session active.
 def _get_active_ssh_session(db: Session, token_id: int) -> EncryptedSSHSession:
     """Fonction utilitaire interne pour récupérer la session SSH active."""
     ssh_session = db.query(EncryptedSSHSession).filter(EncryptedSSHSession.api_token_id == token_id).first()
@@ -40,8 +41,9 @@ def _get_active_ssh_session(db: Session, token_id: int) -> EncryptedSSHSession:
         )
     return ssh_session
 
-# --- ROUTES REST ---
+# --- ROUTES SSH --- 
 
+# Route de vérification de session SSH : vérifie si une session SSH active existe pour le token API fourni, et retourne des infos basiques sur la session.
 @router.get("/status")
 def get_session_status(
     db: Session = Depends(get_db), 
@@ -59,7 +61,7 @@ def get_session_status(
         "os_type": ssh_session.os_type
     }
 
-
+# Route de connexion SSH : établit la connexion, chiffre les identifiants et stocke en BDD.
 @router.post("/connect")
 def connect_and_store(
     payload: ConnectionParams, 
@@ -91,7 +93,7 @@ def connect_and_store(
     except (paramiko.AuthenticationException, paramiko.SSHException, IOError) as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Connexion impossible: {str(e)}")
 
-
+# Route de scan de hardening : exécute des commandes prédéfinies pour évaluer le niveau de sécurisation du système distant.
 @router.get("/scan-hardening", dependencies=[Depends(get_current_user)])
 def scan_hardening(
     db: Session = Depends(get_db),
@@ -111,7 +113,7 @@ def scan_hardening(
     finally:
         del plain_password 
 
-
+# Route d'inventaire : collecte des informations sur le système distant (processus, services, utilisateurs, etc.) via des commandes prédéfinies.
 @router.get("/inventory", dependencies=[Depends(get_current_user)])
 def scan_inventory(
     db: Session = Depends(get_db),
@@ -131,7 +133,7 @@ def scan_inventory(
     finally:
         del plain_password
 
-
+# Route d'exécution de commande : exécute une commande spécifique sur le système distant, avec vérification de la whitelist et journalisation.
 @router.post("/execute-command")
 def execute_live_command(
     payload: CommandRequest, 
@@ -171,7 +173,7 @@ def execute_live_command(
         db.add(log_entry)
         db.commit()
 
-
+# Route de déconnexion SSH : supprime la session SSH active de la base de données, mais laisse le token API intact pour permettre une reconnexion rapide.
 @router.post("/disconnect")
 def disconnect_ssh(
     db: Session = Depends(get_db),

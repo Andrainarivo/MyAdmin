@@ -5,11 +5,11 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.config.database import get_db
 from app.models.user import User, SessionToken
 from app.models.audit import CommandLog
 from app.api.schemas import UserCreate, UserResponse, TokenResponse
-from app.core.security import hash_password, verify_password, generate_secure_token
+from app.config.security import hash_password, verify_password, generate_secure_token
 from app.api.deps import get_current_token # Pour la route de logout, on n'a pas besoin de récupérer l'utilisateur complet, juste le token pour le supprimer en base.
 
 router = APIRouter()

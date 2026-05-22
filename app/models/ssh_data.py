@@ -1,8 +1,9 @@
 from sqlalchemy import Column, Integer, String, Text, Boolean, ForeignKey, DateTime
 from sqlalchemy.orm import relationship
 
-from app.core.database import Base
+from app.config.database import Base
 
+# Modèle de données pour les commandes SSH autorisées (whitelist)
 class CommandWhitelist(Base):
     """Table permettant aux admins de gérer les commandes autorisées sans redéployer l'API."""
     __tablename__ = "command_whitelists"
@@ -14,8 +15,9 @@ class CommandWhitelist(Base):
     is_active = Column(Boolean, default=True)
 
 
+# Modèle de données pour les sessions SSH chiffrées
 class EncryptedSSHSession(Base):
-    """Stockage persistant (mais chiffré) des sessions SSH."""
+    """Modèle de données pour les sessions SSH chiffrées."""
     __tablename__ = "ssh_sessions"
 
     id = Column(Integer, primary_key=True, index=True)

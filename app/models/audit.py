@@ -3,8 +3,9 @@ import datetime
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text
 from sqlalchemy.orm import relationship
 
-from app.core.database import Base
+from app.config.database import Base
 
+# Modèle de données pour les logs d'exécution des commandes SSH
 class CommandLog(Base):
     __tablename__ = "command_logs"
 

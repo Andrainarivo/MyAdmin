@@ -5,13 +5,15 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.config.database import get_db
 from app.models.user import User, SessionToken
 
-# FastAPI va automatiquement chercher le header "Authorization: Bearer ..."
-# Le paramètre tokenUrl aide Swagger UI à savoir où s'authentifier
+# Dépendances d'authentification et d'autorisation centralisées pour éviter la redondance dans les routes
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
+# --- DÉPENDANCES DE SÉCURITÉ ET AUTHENTIFICATION ---
+
+# Cette fonction est utilisée dans les routes qui veulent juste vérifier le statut de la session SSH sans forcément récupérer l'utilisateur complet, juste le token.
 def get_current_token(token: str = Depends(oauth2_scheme)) -> str:
     """
     Dépendance intermédiaire : Récupère le token brut du header.
@@ -27,7 +29,7 @@ def get_current_token(token: str = Depends(oauth2_scheme)) -> str:
 
     return token
 
-
+# Cette fonction est utilisée dans la plupart des routes pour valider le token et récupérer l'utilisateur associé.
 def get_valid_session_token(
     db: Session = Depends(get_db), 
     token_str: str = Depends(get_current_token)
@@ -46,7 +48,7 @@ def get_valid_session_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
         
-    # Vérifier aussi l'expiration ici pour sécuriser toutes les routes d'un coup
+    # Vérification de l'expiration du token
     if current_token.expires_at:
             now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) 
             if current_token.expires_at < now:
@@ -57,10 +59,10 @@ def get_valid_session_token(
                 
     return current_token
 
-
+# Cette fonction est utilisée dans les routes qui nécessitent de connaître l'utilisateur complet (ex: pour vérifier les rôles, ou simplement pour logguer qui fait quoi)
 def get_current_user(
     db: Session = Depends(get_db),
-    current_token: SessionToken = Depends(get_valid_session_token) # <-- Réutilisation magique
+    current_token: SessionToken = Depends(get_valid_session_token)
 ) -> User:
     """Récupère l'utilisateur associé au token préalablement validé."""
     user = db.query(User).filter(User.id == current_token.user_id).first()
@@ -71,7 +73,7 @@ def get_current_user(
         )
     return user
 
-
+# Cette fonction est utilisée dans les routes d'administration pour s'assurer que l'utilisateur a les privilèges nécessaires.
 def get_current_admin(current_user: User = Depends(get_current_user)) -> User:
     """
     Dépendance d'autorisation : Vérifie que l'utilisateur a le rôle 'admin'.

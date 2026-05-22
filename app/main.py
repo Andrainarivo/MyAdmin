@@ -8,17 +8,18 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-# Import de la configuration de la BDD pour forcer la création des tables si nécessaire
-from app.core.database import Base, engine
+from app.config.database import Base, engine
 from app.api.v1 import ssh_routes, admin_routes, auth_routes
+from app.config.logger import setup_logging
+
 
 load_dotenv()
 
 # Configuration fine des Loggers (Standard + Audit)
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+setup_logging()
 logger = logging.getLogger(__name__)
 
-# Vérification stricte de la SECRET_KEY (Indispensable pour nos futurs Tokens/Chiffrements)
+# Vérification stricte de la SECRET_KEY (pour les sessions, tokens)
 SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY or SECRET_KEY == "dev-secret-key":
     if os.getenv("ENV") == "production":
@@ -44,7 +45,7 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# Configuration des CORS (Essentiel si une interface web externe doit consommer l'API)
+# Configuration des CORS ( pour une interface web externe qui doit consommer l'API)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # À restreindre en production
@@ -57,11 +58,19 @@ app.add_middleware(
 if os.path.exists("app/static"):
     app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
-# Inclusion des routeurs selon la convention api/v1/
+# Inclusion des routeurs
 app.include_router(auth_routes.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(ssh_routes.router, prefix="/api/v1/ssh", tags=["SSH Operations"])
 app.include_router(admin_routes.router, prefix="/api/v1/admin", tags=["Admin Management"])
 
 @app.get("/health", tags=["Health"])
 def health_check():
-    return {"status": "ok", "environment": os.getenv("ENV", "development")}
+    return {"status": "running", "environment": os.getenv("ENV", "development")}
+
+@app.get("/version", tags=["Version"])
+def version():
+    return {"version": "1.0.0", "description": "MyAdmin API - Administration système sécurisée par SSH."}
+
+@app.get("/", tags=["Root"])
+def root():
+    return {"message": "Bienvenue sur l'API MyAdmin. Consultez /docs pour la documentation interactive."}

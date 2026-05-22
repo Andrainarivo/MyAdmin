@@ -10,10 +10,10 @@ from dotenv import load_dotenv
 from sqlalchemy.orm import Session
 
 load_dotenv()
-logger = logging.getLogger(__name__)
+
 audit_logger = logging.getLogger("audit_logger")
 
-
+# 
 class SSHBaseService:
     """Logique de base résiliente pour les connexions SSH et la validation hybride."""
     def __init__(self):
@@ -39,20 +39,20 @@ class SSHBaseService:
                         whitelists[os_name] = yaml.safe_load(f) or {}
             return whitelists
         except Exception as e:
-            logger.error(f"Erreur lors du chargement des whitelists YAML: {e}")
+            audit_logger.error(f"Erreur lors du chargement des whitelists YAML: {e}")
             return {}
 
     def _load_private_key(self):
         """Charge la clé privée globale de manière résiliente sans bloquer le démarrage."""
         if not self.private_key_path or not os.path.exists(self.private_key_path):
-            logger.warning("Aucun fichier de clé privée SSH valide trouvé. Mode mot de passe uniquement par défaut.")
+            audit_logger.warning("Aucun fichier de clé privée SSH valide trouvé. Mode mot de passe uniquement par défaut.")
             return None
             
         passphrase = os.getenv("SSH_PRIVATE_KEY_PASSPHRASE")
         try:
             return paramiko.RSAKey.from_private_key_file(self.private_key_path, password=passphrase)
         except Exception as e:
-            logger.error(f"Erreur de chargement de la clé privée SSH: {e}")
+            audit_logger.error(f"Erreur de chargement de la clé privée SSH: {e}")
             return None
 
     @contextmanager
@@ -133,7 +133,7 @@ class SSHBaseService:
                 rules = db.query(CommandWhitelist).filter(CommandWhitelist.os_type == os_type).all()
                 db_patterns = [r.regex_pattern for r in rules]
             except Exception as e:
-                logger.error(f"Erreur lecture whitelist depuis la BDD: {e}")
+                audit_logger.error(f"Erreur lecture whitelist depuis la BDD: {e}")
 
         # 2. Extraction des règles statiques par défaut (fichiers YAML)
         yaml_whitelist = self.whitelists.get(os_type, {})

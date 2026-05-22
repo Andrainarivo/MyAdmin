@@ -1,4 +1,3 @@
-from .base import SSHBaseService
 from .inventory import SSHInventoryMixin
 from .hardening import SSHHardeningMixin
 

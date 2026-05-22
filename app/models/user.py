@@ -3,8 +3,9 @@ import datetime
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 
-from app.core.database import Base
+from app.config.database import Base
 
+# Modèle de données pour les utilisateurs
 class User(Base):
     __tablename__ = "users"
 
@@ -19,7 +20,7 @@ class User(Base):
     tokens = relationship("SessionToken", back_populates="user", cascade="all, delete-orphan")
     logs = relationship("CommandLog", back_populates="user", cascade="all, delete-orphan")
 
-
+# Modèle de données pour les tokens de session (API Tokens)
 class SessionToken(Base):
     __tablename__ = "session_tokens"
 
