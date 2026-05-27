@@ -5,6 +5,9 @@ labo/
 logs/
 *.log
 .vscode/
-config/
+_createsuperuser.py
+services/snmp/
 *sql
 secrets/
+static/
+templates/
