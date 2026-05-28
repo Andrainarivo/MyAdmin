@@ -20,6 +20,8 @@ spec:
       labels:
         app: myadmin
     spec:
+      imagePullSecrets:
+      - name: gar-credentials
       containers:
       - name: myadmin-core
         image: us-west1-docker.pkg.dev/myadminproject-497120/myadmin-registry/myadmin-app:IMAGE_TAG
