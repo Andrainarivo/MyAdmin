@@ -66,7 +66,7 @@ pipeline {
                     echo "=== Préparation du manifeste avec le bon tag de version ==="
                     sh "sed -i 's/IMAGE_TAG/${env.GIT_COMMIT_SHA}/g' k3s/myadmin.yaml"
 
-                    echo "=== Envoi du manifeste et application sur le Master K3s ==="
+                    echo "=== Envoi du manifeste sur le Master K3s ==="
                     // Ajout du drapeau --quiet pour empêcher gcloud de demander une validation de clé SSH
                     sh """
                         gcloud compute ssh ${MASTER_VM_NAME} \
@@ -77,6 +77,25 @@ pipeline {
                             --command='cat > /tmp/myadmin.yaml' < k3s/myadmin.yaml
                     """
 
+                    echo "=== Génération d'un jeton éphémère et mise à jour du secret K3s ==="
+                    // Jenkins génère un token d'accès temporaire
+                    def gcpToken = sh(script: "gcloud auth print-access-token", returnStdout: true).trim()
+
+                    // On envoie ce token à K3s pour mettre à jour le secret (Note le username 'oauth2accesstoken')
+                    sh """
+                        gcloud compute ssh ${MASTER_VM_NAME} \
+                            --tunnel-through-iap \
+                            --zone=${GCP_ZONE} \
+                            --project=${GCP_PROJECT} \
+                            --quiet \
+                            --command="sudo kubectl create secret docker-registry gar-credentials \
+                                --docker-server=${GCP_REGION}-docker.pkg.dev \
+                                --docker-username=oauth2accesstoken \
+                                --docker-password=${gcpToken} \
+                                --dry-run=client -o yaml | sudo kubectl apply -f -"
+                    """
+
+                    echo "=== Application du manifeste sur le cluster ==="
                     sh """
                         gcloud compute ssh ${MASTER_VM_NAME} \
                             --tunnel-through-iap \
