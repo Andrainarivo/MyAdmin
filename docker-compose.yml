@@ -9,7 +9,7 @@ services:
       MYSQL_PASSWORD: myadmin_password
       MYSQL_ROOT_PASSWORD: root_secure_password
     ports:
-      - "3307:3306"
+      - "3306:3306"
     volumes:
       - mysql_dev_data:/var/lib/mysql
     healthcheck:
