@@ -6,7 +6,7 @@ pipeline {
         GCP_PROJECT     = 'myadminproject-497120'
         GCP_REGION      = 'us-west1'
         GCP_ZONE        = 'us-west1-a'
-        GAR_REPO        = 'myadmin-registry'
+        GAR_REPO        = 'myadmin-repo'
         IMAGE_NAME      = 'myadmin-app'
         GAR_URL         = "${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${GAR_REPO}/${IMAGE_NAME}"
         
