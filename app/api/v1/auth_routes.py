@@ -1,73 +1,90 @@
-import datetime
-import hashlib
+"""Routes d'authentification.
 
-from fastapi import APIRouter, Depends, HTTPException, status, Request
-from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy.orm import Session
+Pas de création de compte via l'API : le compte admin unique est créé
+au moment de l'installation par `python3 -m app.cli create-admin` (voir
+app/cli.py), jamais par une route HTTP publique. Seul le changement de
+mot de passe est exposé ici, pour un utilisateur déjà connecté.
+"""
+from __future__ import annotations
 
-from app.config.database import get_db
-from app.models.user import User, SessionToken
-from app.models.audit import CommandLog
-from app.api.schemas import UserCreate, UserResponse, TokenResponse
-from app.config.security import hash_password, verify_password, generate_secure_token
-from app.api.deps import get_current_token # Pour la route de logout, on n'a pas besoin de récupérer l'utilisateur complet, juste le token pour le supprimer en base.
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 
-router = APIRouter()
+from app.api.deps import (
+    get_audit_service,
+    get_auth_service,
+    get_bearer_token,
+    get_current_user,
+    get_user_repository,
+)
+from app.models.audit_log import AuditAction
+from app.models.user import User
+from app.repositories.user_repository import UserRepository
+from app.schemas.auth import ChangePasswordRequest, LoginRequest, TokenResponse, UserResponse
+from app.services.audit_service import AuditService
+from app.services.auth_service import AuthError, AuthService
 
-@router.post("/signup", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-def signup(user_create: UserCreate, db: Session = Depends(get_db)):
-    # Check if username or email already exists
-    if db.query(User).filter((User.username == user_create.username) | (User.email == user_create.email)).first():
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username or email already exists")
+router = APIRouter(prefix="/auth", tags=["auth"])
 
-    # Create new user
-    new_user = User(
-        username=user_create.username,
-        email=user_create.email,
-        password_hash=hash_password(user_create.password)
-    )
-    db.add(new_user)
-    db.commit()
-    db.refresh(new_user)
 
-    return new_user
+@router.get("/setup/status")
+def setup_status(user_repo: UserRepository = Depends(get_user_repository)) -> dict[str, bool]:
+    """Permet à un client de savoir si `create-admin` a déjà été exécuté
+    — utile pour afficher un message clair plutôt qu'un login qui échoue
+    silencieusement si l'installation n'est pas terminée."""
+    return {"is_configured": user_repo.count() > 0}
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(form_data: OAuth2PasswordRequestForm = Depends(), request: Request = None, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.username == form_data.username).first()
-    if not user or not verify_password(form_data.password, user.password_hash):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
+def login(
+    payload: LoginRequest,
+    request: Request,
+    auth_service: AuthService = Depends(get_auth_service),
+    audit_service: AuditService = Depends(get_audit_service),
+) -> TokenResponse:
+    try:
+        result = auth_service.login(
+            username=payload.username,
+            password=payload.password,
+            ip_address=request.client.host if request.client else None,
+        )
+    except AuthError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
-    token_value = generate_secure_token()
-    
-    # On utilise SHA-256 : rapide et identique à chaque calcul pour un même token
-    token_hash = hashlib.sha256(token_value.encode()).hexdigest()
-    
-    expires_at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) + datetime.timedelta(hours=1)
-
-    session_token = SessionToken(
-        user_id=user.id,
-        token_hash=token_hash,
-        ip_address=request.client.host if request.client else None,
-        expires_at=expires_at
-    )
-    db.add(session_token)
-    db.commit()
-
-    return TokenResponse(access_token=token_value, token_type="bearer", expires_at=expires_at)
+    audit_service.record(action=AuditAction.LOGIN, actor=result.user, status="success")
+    return TokenResponse(access_token=result.raw_token, expires_at=result.expires_at)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(
-    db: Session = Depends(get_db),
-    token_string: str = Depends(get_current_token) # Intercepte le Bearer token automatiquement !
-):
-    """Détruit le token de session en base de données."""
-    session_entry = db.query(SessionToken).filter(SessionToken.token_hash == token_string).first()
-    
-    if session_entry:
-        db.delete(session_entry)
-        db.commit()
-        
-    return
+    raw_token: str = Depends(get_bearer_token),
+    current_user: User = Depends(get_current_user),
+    auth_service: AuthService = Depends(get_auth_service),
+    audit_service: AuditService = Depends(get_audit_service),
+) -> None:
+    """Exige un token encore valide (via get_current_user) : on ne peut
+    journaliser correctement un logout que si on sait encore, au moment
+    de l'appel, qui se déconnecte."""
+    auth_service.logout(raw_token)
+    audit_service.record(action=AuditAction.LOGOUT, actor=current_user, status="success")
+
+
+@router.get("/me", response_model=UserResponse)
+def get_me(current_user: User = Depends(get_current_user)) -> UserResponse:
+    return UserResponse.model_validate(current_user)
+
+
+@router.patch("/password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(
+    payload: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    auth_service: AuthService = Depends(get_auth_service),
+    audit_service: AuditService = Depends(get_audit_service),
+) -> None:
+    try:
+        auth_service.change_password(
+            current_user, payload.current_password, payload.new_password
+        )
+    except AuthError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    audit_service.record(action=AuditAction.PASSWORD_CHANGED, actor=current_user, status="success")

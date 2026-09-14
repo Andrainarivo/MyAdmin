@@ -1,14 +1,6 @@
-.venv/
+venv/
 .env
+.ssh/
 __pycache__/
-labo/
 logs/
-*.log
-.vscode/
-_createsuperuser.py
-app/services/snmp
-k3s/*.example
-*sql
-secrets/
-static/
-templates/
+_resources/

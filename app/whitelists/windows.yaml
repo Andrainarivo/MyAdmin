@@ -1,5 +1,12 @@
-system_info: '^Get-ComputerInfo$'
-packages: '^Get-Package$'
-os_release: '^systeminfo \| findstr /B /C:"OS Name" /C:"OS Version"$'
-services: '^Get-Service \| Where-Object {\$_.Status -eq "Running"}$'
-firewall: '^netsh advfirewall show allprofiles$'
+# ATTENTION — indicatif, pas encore réellement utilisable tel quel.
+#
+# services/ssh/executor.py préfixe chaque commande avec une syntaxe
+# shell Unix ("export VAR=valeur; ..."), incompatible avec PowerShell
+# ou cmd.exe. Le support Windows nécessite une adaptation de
+# l'exécuteur (détecter id_like == WINDOWS et changer le préfixe/le
+# mode d'invocation) avant que ces règles soient réellement utilisables.
+# Laissées ici pour ne pas perdre l'intention, à activer plus tard.
+
+os_info: '^systeminfo$'
+listening_ports: '^netstat -ano$'
+firewall_status: '^netsh advfirewall show allprofiles$'

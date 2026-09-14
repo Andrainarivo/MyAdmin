@@ -1,8 +1,23 @@
-system_info: '^uname -a$'
-packages: '^dpkg -l$'
+# Commandes whitelistées pour les hôtes de la famille Debian (Debian,
+# Ubuntu, Mint, Raspberry Pi OS, Pop!_OS...).
+#
+# Importées en base au premier démarrage via
+# `python3 -m app.cli import-whitelists` — ce fichier ne sert qu'à
+# amorcer les défauts, toutes les règles (y compris celles-ci) sont
+# ensuite éditables/désactivables depuis l'app, sans redéploiement.
+#
+# Note sur ssh_effective_config : `sshd -T` dump la configuration SSH
+# RÉELLEMENT appliquée (après résolution des Include, valeurs par
+# défaut, etc.) — plus fiable qu'un grep sur le fichier brut, qui peut
+# être partiellement écrasé par des fichiers dans sshd_config.d/.
+
+os_info: '^uname -a$'
 os_release: '^cat /etc/os-release$'
-services: '^systemctl list-units --type=service --state=running$'
-config_files: '^ls -ld /etc/(ssh/sshd_config|shadow)$'
-firewall: '^sudo (ufw status|iptables -L -n)$'
-ssh_hardening: '^sudo grep -E ''[a-zA-Z|]+'' /etc/ssh/sshd_config$'
-logs: '^sudo (tail -n \d+ /var/log/auth.log|journalctl -n \d+ -u sshd)$'
+disk_usage: '^df -h$'
+listening_ports: '^sudo ss -tulpn$'
+firewall_status: '^sudo ufw status verbose$'
+ssh_effective_config: '^sudo sshd -T$'
+failed_logins_count: '^sudo grep -c ''Failed password'' /var/log/auth\.log$'
+auth_log_tail: '^sudo tail -n \d+ /var/log/auth\.log$'
+sshd_journal: '^sudo journalctl -u ssh(d)? -n \d+ --no-pager$'
+upgradable_packages: '^apt list --upgradable$'

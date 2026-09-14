@@ -1,35 +1,43 @@
-import datetime
+"""Modèle User : le compte administrateur de cette instance MyAdmin.
 
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
-from sqlalchemy.orm import relationship
+Décision de conception : l'application vise un usage façon Webmin — un
+administrateur système installe/déploie SA PROPRE instance pour gérer
+SES serveurs. Pour l'instant, un seul compte est créé (lors du premier
+démarrage), donc pas de distinction de rôle. La table garde une forme
+prête à accueillir plusieurs comptes si le multi-utilisateurs revient
+un jour (les FK vers users.id dans ManagedHost, CommandWhitelistRule et
+AuditLog n'ont pas besoin de changer pour ça) — mais on ne code aucune
+logique de rôle qu'on n'utilise pas encore.
+"""
+from __future__ import annotations
 
-from app.config.database import Base
+import typing
 
-# Modèle de données pour les utilisateurs
-class User(Base):
+from sqlalchemy import Boolean, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base, TimestampMixin
+
+if typing.TYPE_CHECKING:
+    from app.models.session_token import SessionToken
+
+
+class User(Base, TimestampMixin):
     __tablename__ = "users"
 
-    id = Column(Integer, primary_key=True, index=True)
-    username = Column(String(100), unique=True, index=True, nullable=False)
-    email = Column(String(255), unique=True, index=True, nullable=False)
-    password_hash = Column(String(255), nullable=False)
-    role = Column(String(20), default="operator", nullable=False)  # 'admin' ou 'operator'
-    created_at = Column(DateTime, default=datetime.datetime.now(datetime.timezone.utc))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
 
-    # Relationships
-    tokens = relationship("SessionToken", back_populates="user", cascade="all, delete-orphan")
-    logs = relationship("CommandLog", back_populates="user", cascade="all, delete-orphan")
+    # Permet de verrouiller le compte (ex: procédure de récupération)
+    # sans supprimer la ligne — et donc sans déclencher les SET NULL en
+    # cascade sur les tables qui référencent cet utilisateur.
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
-# Modèle de données pour les tokens de session (API Tokens)
-class SessionToken(Base):
-    __tablename__ = "session_tokens"
+    session_tokens: Mapped[list["SessionToken"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    token_hash = Column(String(255), unique=True, index=True, nullable=False)
-    ip_address = Column(String(45), nullable=True)  # IPv6 max length is 45 characters
-    expires_at = Column(DateTime, nullable=False)
-    created_at = Column(DateTime, default=datetime.datetime.now(datetime.timezone.utc))
-
-    # Relationships
-    user = relationship("User", back_populates="tokens")
+    def __repr__(self) -> str:
+        return f"<User id={self.id} username={self.username!r}>"

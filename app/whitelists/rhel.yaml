@@ -1,8 +1,19 @@
-system_info: '^uname -a$'
-packages: '^rpm -qa$'
+# Commandes whitelistées pour les hôtes de la famille RHEL (RHEL,
+# CentOS, Rocky Linux, AlmaLinux, Fedora...).
+#
+# Mêmes principes que debian.yaml : importées une fois via
+# `python3 -m app.cli import-whitelists`, éditables ensuite depuis
+# l'app. Différences notables avec Debian : firewalld au lieu d'ufw,
+# /var/log/secure au lieu de /var/log/auth.log, service nommé "sshd"
+# (jamais "ssh"), dnf/yum au lieu d'apt.
+
+os_info: '^uname -a$'
 os_release: '^cat /etc/os-release$'
-services: '^systemctl list-units --type=service --state=running$'
-config_files: '^ls -ld /etc/(ssh/sshd_config|shadow)$'
-firewall: '^sudo (firewall-cmd --state|iptables -L -n)$'
-ssh_hardening: '^sudo grep -E ''[a-zA-Z|]+'' /etc/ssh/sshd_config$'
-logs: '^sudo (tail -n \d+ /var/log/secure|journalctl -n \d+ -u sshd)$'
+disk_usage: '^df -h$'
+listening_ports: '^sudo ss -tulpn$'
+firewall_status: '^sudo firewall-cmd --list-all$'
+ssh_effective_config: '^sudo sshd -T$'
+failed_logins_count: '^sudo grep -c ''Failed password'' /var/log/secure$'
+secure_log_tail: '^sudo tail -n \d+ /var/log/secure$'
+sshd_journal: '^sudo journalctl -u sshd -n \d+ --no-pager$'
+upgradable_packages: '^(dnf|yum) check-update$'
